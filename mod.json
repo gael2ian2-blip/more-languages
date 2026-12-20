@@ -10,7 +10,11 @@
 	"name": "More Languages",
 	"version": "v1.0.0",
 	"developer": "Gael7Soy",
-	"description": "Adds more languages to Geometry Dash!",
+	"description": "Adds more languages to Geometry Dash! Created by Gael7Soy (https://github.com/gael2ian2-blip).",
+	"links": {
+		"source": "https://github.com",
+		"community": "https://github.com/gael2ian2-blip"
+	},
 	"resources": {
 		"files": [
 			"resources/langs/*.json",
