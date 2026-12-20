@@ -1,4 +1,5 @@
 name: Build Geode Mod
+name: Build Geode Mod
 
 on:
   push:
@@ -8,24 +9,33 @@ on:
 
 jobs:
   build:
-    name: Build ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+    name: Build ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: win
+        config:
+          - name: Windows
             os: windows-latest
-          - platform: android64
+          - name: Android64
             os: ubuntu-latest
-          - platform: android32
+            target: Android64
+          - name: Android32
             os: ubuntu-latest
+            target: Android32
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build mod
-        uses: geode-sdk/build-geode-mod@v2
+      - name: Build the mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
         with:
-          platform: ${{ matrix.platform }}
-          sdk: "v6.1.0"
+          sdk: given
+          target: ${{ matrix.config.target }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.config.name }}
+          path: ${{ steps.build.outputs.build-output }}
