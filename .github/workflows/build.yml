@@ -1,5 +1,4 @@
 name: Build Geode Mod
-name: Build Geode Mod
 
 on:
   push:
