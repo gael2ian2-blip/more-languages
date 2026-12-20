@@ -1,100 +1,124 @@
-/**
- * Include the Geode headers.
- */
 #include <Geode/Geode.hpp>
+#include <Geode/modify/CCLabelBMFont.hpp>
+#include <unordered_map>
+#include <vector>
+#include <string>
 
-/**
- * Brings cocos2d and all Geode namespaces to the current scope.
- */
 using namespace geode::prelude;
 
-/**
- * `$modify` lets you extend and modify GD's classes.
- * To hook a function in Geode, simply $modify the class
- * and write a new function definition with the signature of
- * the function you want to hook.
- *
- * Here we use the overloaded `$modify` macro to set our own class name,
- * so that we can use it for button callbacks.
- *
- * Notice the header being included, you *must* include the header for
- * the class you are modifying, or you will get a compile error.
- *
- * Another way you could do this is like this:
- *
- * struct MyMenuLayer : Modify<MyMenuLayer, MenuLayer> {};
- */
-#include <Geode/modify/MenuLayer.hpp>
-class $modify(MyMenuLayer, MenuLayer) {
-	/**
-	 * Typically classes in GD are initialized using the `init` function, (though not always!),
-	 * so here we use it to add our own button to the bottom menu.
-	 *
-	 * Note that for all hooks, your signature has to *match exactly*,
-	 * `void init()` would not place a hook!
-	*/
-	bool init() {
-		/**
-		 * We call the original init function so that the
-		 * original class is properly initialized.
-		 */
-		if (!MenuLayer::init()) {
-			return false;
-		}
+class LanguageManager {
+public:
+    static LanguageManager& get() {
+        static LanguageManager instance;
+        return instance;
+    }
 
-		/**
-		 * You can use methods from the `geode::log` namespace to log messages to the console,
-		 * being useful for debugging and such. See this page for more info about logging:
-		 * https://docs.geode-sdk.org/tutorials/logging
-		*/
-		log::debug("Hello from my MenuLayer::init hook! This layer has {} children.", this->getChildrenCount());
+    void updateLanguageAndSprites() {
+        auto langName = Mod::get()->getSettingValue<std::string>("language");
+        bool useTP = Mod::get()->getSettingValue<bool>("use-texture-pack");
 
-		/**
-		 * See this page for more info about buttons
-		 * https://docs.geode-sdk.org/tutorials/buttons
-		*/
-		auto myButton = CCMenuItemSpriteExtra::create(
-			CCSprite::createWithSpriteFrameName("GJ_likeBtn_001.png"),
-			this,
-			/**
-			 * Here we use the name we set earlier for our modify class.
-			*/
-			menu_selector(MyMenuLayer::onMyButton)
-		);
+        m_currentLang = langName;
+        m_translations.clear();
+        m_prefixTranslations.clear();
 
-		/**
-		 * Here we access the `bottom-menu` node by its ID, and add our button to it.
-		 * Node IDs are a Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/nodetree
-		*/
-		auto menu = this->getChildByID("bottom-menu");
-		menu->addChild(myButton);
+        // Limpiar ruta de texturas anterior si existia
+        if (!m_activeSpritePath.empty()) {
+            CCFileUtils::get()->removeSearchPath(m_activeSpritePath.c_str());
+            m_activeSpritePath.clear();
+        }
 
-		/**
-		 * The `_spr` string literal operator just prefixes the string with
-		 * your mod id followed by a slash. This is good practice for setting your own node ids.
-		*/
-		myButton->setID("my-button"_spr);
+        // Si es English, dejamos el juego 100% original
+        if (langName == "English") {
+            log::info("Idioma establecido en English (Original)");
+            CCTextureCache::get()->reloadAllTextures();
+            return;
+        }
 
-		/**
-		 * We update the layout of the menu to ensure that our button is properly placed.
-		 * This is yet another Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/layouts
-		*/
-		menu->updateLayout();
+        // Cargar diccionario de textos (.json)
+        auto jsonPath = Mod::get()->getResourcesDir() / "langs" / fmt::format("{}.json", langName);
+        auto res = file::readJson(jsonPath);
+        if (res) {
+            auto json = res.unwrap();
+            for (auto& [key, val] : json) {
+                if (key == "_meta") continue;
+                if (val.isString()) {
+                    std::string translated = val.asString().unwrapOr(key);
+                    m_translations[key] = translated;
+                    if (!key.empty() && key.back() == ':') {
+                        m_prefixTranslations.push_back({key, translated});
+                    }
+                }
+            }
+            log::info("Idioma '{}' cargado con {} textos.", langName, m_translations.size());
+        } else {
+            log::error("No se pudo cargar el archivo de idioma {}: {}", langName, res.unwrapErr());
+        }
 
-		/**
-		 * We return `true` to indicate that the class was properly initialized.
-		 */
-		return true;
-	}
+        // Cargar carpeta de texturas (TP) si la opcion esta activada
+        if (useTP) {
+            auto spriteDir = Mod::get()->getResourcesDir() / "sprites" / langName;
+            if (std::filesystem::exists(spriteDir)) {
+                m_activeSpritePath = spriteDir.string();
+                CCFileUtils::get()->addSearchPath(m_activeSpritePath.c_str(), true);
+                log::info("TP activado para idioma: {}", langName);
+            }
+        }
 
-	/**
-	 * This is the callback function for the button we created earlier.
-	 * The signature for button callbacks must always be the same,
-	 * return type `void` and taking a `CCObject*`.
-	*/
-	void onMyButton(CCObject*) {
-		FLAlertLayer::create("Geode", "Hello from my custom mod!", "OK")->show();
-	}
+        CCTextureCache::get()->reloadAllTextures();
+    }
+
+    const char* translate(const char* original) {
+        if (!original || m_currentLang == "English" || m_translations.empty()) {
+            return original;
+        }
+
+        std::string origStr(original);
+
+        // 1. Coincidencia exacta
+        auto it = m_translations.find(origStr);
+        if (it != m_translations.end()) {
+            return it->second.c_str();
+        }
+
+        // 2. Coincidencia dinamica para textos con tiempo o numeros (ej. "New Daily level in: 7h 25min")
+        for (const auto& [prefix, transPrefix] : m_prefixTranslations) {
+            if (origStr.starts_with(prefix)) {
+                m_tempDynamic = transPrefix + origStr.substr(prefix.size());
+                return m_tempDynamic.c_str();
+            }
+        }
+
+        return original;
+    }
+
+private:
+    std::string m_currentLang = "English";
+    std::string m_activeSpritePath;
+    std::string m_tempDynamic;
+    std::unordered_map<std::string, std::string> m_translations;
+    std::vector<std::pair<std::string, std::string>> m_prefixTranslations;
+};
+
+$on_mod(Loaded) {
+    LanguageManager::get().updateLanguageAndSprites();
+
+    listenForSettingChanges<std::string>("language", [](std::string) {
+        LanguageManager::get().updateLanguageAndSprites();
+    });
+
+    listenForSettingChanges<bool>("use-texture-pack", [](bool) {
+        LanguageManager::get().updateLanguageAndSprites();
+    });
+}
+
+class $modify(LangLabelBMFont, CCLabelBMFont) {
+    static CCLabelBMFont* create(const char* str, const char* fntFile, float width, CCTextAlignment alignment, CCPoint imageOffset) {
+        const char* translated = LanguageManager::get().translate(str);
+        return CCLabelBMFont::create(translated, fntFile, width, alignment, imageOffset);
+    }
+
+    void setString(const char* newString, bool needUpdateLabel) {
+        const char* translated = LanguageManager::get().translate(newString);
+        CCLabelBMFont::setString(translated, needUpdateLabel);
+    }
 };
