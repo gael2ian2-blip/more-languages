@@ -13,7 +13,8 @@
 	"description": "Adds more languages to Geometry Dash!",
 	"resources": {
 		"files": [
-			"resources/langs/*.json"
+			"resources/langs/*.json",
+			"resources/sprites/**/*"
 		]
 	},
 	"settings": {
@@ -23,8 +24,15 @@
 			"description": "Select the game language (English keeps the original game text).",
 			"default": "English",
 			"one-of": [
-				"English"
+				"English",
+				"Spanish"
 			]
+		},
+		"use-texture-pack": {
+			"type": "bool",
+			"name": "Translate Button Sprites (TP)",
+			"description": "Replaces drawn button graphics with translated sprites for the selected language.",
+			"default": true
 		}
 	}
 }
