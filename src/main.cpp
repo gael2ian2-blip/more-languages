@@ -59,7 +59,7 @@ public:
             auto spriteDir = Mod::get()->getResourcesDir() / "sprites" / langName;
             if (std::filesystem::exists(spriteDir.string())) {
                 m_activeSpritePath = spriteDir.string();
-                CCFileUtils::get()->addSearchPath(m_activeSpritePath.c_str(), true);
+                CCFileUtils::get()->addSearchPath(m_activeSpritePath.c_str());
                 log::info("TP activado para idioma: {}", langName);
             }
         }
